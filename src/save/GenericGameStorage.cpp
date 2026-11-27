@@ -15,6 +15,7 @@
 #include "Frontend.h"
 #include "GameLogic.h"
 #include "Gangs.h"
+#include "Hud.h"
 #include "Garages.h"
 #include "GenericGameStorage.h"
 #include "Pad.h"
@@ -45,7 +46,9 @@ const uint32 SIZE_OF_ONE_GAME_IN_BYTES = 201729;
 
 #ifdef MISSION_REPLAY
 int8 IsQuickSave;
+const int AUTO_SAVE_SLOT = SLOT_COUNT - 1;
 const int PAUSE_SAVE_SLOT = SLOT_COUNT;
+bool bNeedDelayedAutoSave = false;
 #endif
 
 char DefaultPCSaveFileName[260];
@@ -56,7 +59,7 @@ wchar SlotSaveDate[SLOT_COUNT][70];
 int CheckSum;
 eLevelName m_LevelToLoad;
 char SaveFileNameJustSaved[260];
-int Slots[SLOT_COUNT+1];
+int Slots[SLOT_COUNT];
 CDate CompileDateAndTime;
 
 bool b_FoundRecentSavedGameWantToLoad;
@@ -1170,5 +1173,68 @@ bool SaveGameForPause(int type)
 	IsQuickSave = 0;
 	DisplaySaveResult(res, CStats::LastMissionPassedName);
 	return true;
+}
+
+static bool
+PerformAutoSaveNow(void)
+{
+	if (CTheScripts::IsPlayerOnAMission())
+		return false;
+
+	IsQuickSave = SAVE_TYPE_QUICKSAVE;
+	MissionStartTime = 0;
+	int res = PcSaveHelper.SaveSlot(AUTO_SAVE_SLOT);
+	PcSaveHelper.PopulateSlotInfo();
+	IsQuickSave = 0;
+
+	if (res == SAVESTATUS_SUCCESSFUL) {
+		CHud::SetHelpMessage(TheText.Get("AUTOSAV"), false);
+		return true;
+	}
+	return false;
+}
+
+bool
+AutoSaveAfterMission(void)
+{
+	if (gGameState != GS_PLAYING_GAME)
+		return false;
+	if (CTheScripts::IsPlayerOnAMission()) {
+		bNeedDelayedAutoSave = true;
+		return true;
+	}
+	if (AllowMissionReplay != MISSION_RETRY_STAGE_NORMAL)
+		return false;
+
+	CPlayerPed *player = FindPlayerPed();
+	if (!player) {
+		bNeedDelayedAutoSave = false;
+		return false;
+	}
+	if (player->InVehicle()) {
+		bNeedDelayedAutoSave = true;
+		return true;
+	}
+	return PerformAutoSaveNow();
+}
+
+bool
+TryPerformDelayedAutoSave(void)
+{
+	if (!bNeedDelayedAutoSave)
+		return false;
+	if (gGameState != GS_PLAYING_GAME || CTheScripts::IsPlayerOnAMission())
+		return false;
+
+	CPlayerPed *player = FindPlayerPed();
+	if (!player) {
+		bNeedDelayedAutoSave = false;
+		return false;
+	}
+	if (player->InVehicle())
+		return false;
+
+	bNeedDelayedAutoSave = false;
+	return PerformAutoSaveNow();
 }
 #endif

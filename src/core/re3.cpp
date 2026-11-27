@@ -117,6 +117,16 @@ void LangJapSelect(int8 action)
 		FrontEndMenuManager.SaveSettings();
 	}
 }
+
+void LangChineseSelect(int8 action)
+{
+	if (action == FEOPTION_ACTION_SELECT) {
+		FrontEndMenuManager.m_PrefsLanguage = CMenuManager::LANGUAGE_CHINESE;
+		FrontEndMenuManager.m_bFrontEnd_ReloadObrTxtGxt = true;
+		FrontEndMenuManager.InitialiseChangedLanguageSettings();
+		FrontEndMenuManager.SaveSettings();
+	}
+}
 #endif
 
 void
@@ -171,6 +181,14 @@ CustomFrontendOptionsPopulate(void)
 	if (fd = CFileMgr::OpenFile("text/japanese.gxt","r")) {
 		if (fd2 = CFileMgr::OpenFile("models/fonts_j.txd","r")) {
 			FrontendOptionAddDynamic("FEL_JAP", nil, nil, LangJapSelect, nil, nil);
+			CFileMgr::CloseFile(fd2);
+		}
+		CFileMgr::CloseFile(fd);
+	}
+
+	if (fd = CFileMgr::OpenFile("text/chinese.gxt","r")) {
+		if (fd2 = CFileMgr::OpenFile("models/chs_normal.png","r")) {
+			FrontendOptionAddDynamic("FEL_CHS", nil, nil, LangChineseSelect, nil, nil);
 			CFileMgr::CloseFile(fd2);
 		}
 		CFileMgr::CloseFile(fd);
@@ -486,6 +504,7 @@ bool LoadINISettings()
 	ReadIniIfExists("Controller", "HeadBob1stPerson", &TheCamera.m_bHeadBob);
 	ReadIniIfExists("Controller", "VerticalMouseSens", &TheCamera.m_fMouseAccelVertical);
 	ReadIniIfExists("Controller", "HorizantalMouseSens", &TheCamera.m_fMouseAccelHorzntl);
+	ReadIniIfExists("Controller", "FirstPersonMouseSensMult", &TheCamera.m_f1stPersonMouseSensMult);
 	ReadIniIfExists("Controller", "InvertMouseVertically", &MousePointerStateHelper.bInvertVertically);
 	ReadIniIfExists("Controller", "DisableMouseSteering", &CVehicle::m_bDisableMouseSteering);
 	ReadIniIfExists("Controller", "Vibration", &FrontEndMenuManager.m_PrefsUseVibration);
@@ -506,7 +525,17 @@ bool LoadINISettings()
 	ReadIniIfExists("Graphics", "Trails", &CMBlur::BlurOn);
 	ReadIniIfExists("General", "SkinFile", FrontEndMenuManager.m_PrefsSkinFile, 256);
 	ReadIniIfExists("Controller", "Method", &FrontEndMenuManager.m_ControlMethod);
-	ReadIniIfExists("General", "Language", &FrontEndMenuManager.m_PrefsLanguage);
+	if (!ReadIniIfExists("General", "Language", &FrontEndMenuManager.m_PrefsLanguage)) {
+		int gxt = CFileMgr::OpenFile("text/chinese.gxt", "r");
+		int png = CFileMgr::OpenFile("models/chs_normal.png", "r");
+		if (gxt) {
+			if (png)
+				FrontEndMenuManager.m_PrefsLanguage = CMenuManager::LANGUAGE_CHINESE;
+			CFileMgr::CloseFile(gxt);
+		}
+		if (png)
+			CFileMgr::CloseFile(png);
+	}
 
 #ifdef EXTENDED_COLOURFILTER
 	ReadIniIfExists("CustomPipesValues", "PostFXIntensity", &CPostFX::Intensity);
@@ -588,6 +617,7 @@ void SaveINISettings()
 	StoreIni("Controller", "HeadBob1stPerson", TheCamera.m_bHeadBob);
 	StoreIni("Controller", "VerticalMouseSens", TheCamera.m_fMouseAccelVertical);
 	StoreIni("Controller", "HorizantalMouseSens", TheCamera.m_fMouseAccelHorzntl);
+	StoreIni("Controller", "FirstPersonMouseSensMult", TheCamera.m_f1stPersonMouseSensMult);
 	StoreIni("Controller", "InvertMouseVertically", MousePointerStateHelper.bInvertVertically);
 	StoreIni("Controller", "DisableMouseSteering", CVehicle::m_bDisableMouseSteering);
 	StoreIni("Controller", "Vibration", FrontEndMenuManager.m_PrefsUseVibration);

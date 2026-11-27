@@ -57,6 +57,7 @@ enum
 	FONT_LANGSET_RUSSIAN,
 	FONT_LANGSET_POLISH,
 	FONT_LANGSET_JAPANESE,
+	FONT_LANGSET_CHINESE,
 	LANGSET_MAX
 };
 
@@ -102,6 +103,9 @@ class CFont
 	static bool16 NewLine;
 public:
 	static CSprite2d Sprite[MAX_FONTS];
+	static CSprite2d ChineseSpriteNormal;
+	static CSprite2d ChineseSpriteSlant;
+	static bool ChineseFontLoaded;
 	static CFontDetails Details;
 
 #ifdef BUTTON_ICONS
@@ -118,13 +122,17 @@ public:
 	static void Shutdown(void);
 	static void InitPerFrame(void);
 	static void PrintChar(float x, float y, wchar c);
+	static void PrintChineseChar(float x, float y, wchar c);
 	static void PrintString(float x, float y, wchar *s);
+	static void PrintString_Chs(float x, float y, wchar *s);
 	static void PrintStringFromBottom(float x, float y, wchar *str);
 #ifdef XBOX_SUBTITLES
 	static void PrintOutlinedString(float x, float y, wchar *str, float outlineStrength, bool fromBottom, CRGBA outlineColor);
 #endif
 	static int GetNumberLines(float xstart, float ystart, wchar *s);
+	static int GetNumberLines_Chs(float xstart, float ystart, wchar *s);
 	static void GetTextRect(CRect *rect, float xstart, float ystart, wchar *s);
+	static void GetTextRect_Chs(CRect *rect, float xstart, float ystart, wchar *s);
 #ifdef MORE_LANGUAGES
 	static bool PrintString(float x, float y, wchar *start, wchar* &end, float spwidth, float japX);
 #else
@@ -133,6 +141,7 @@ public:
 	static float GetCharacterWidth(wchar c);
 	static float GetCharacterSize(wchar c);
 	static float GetStringWidth(wchar *s, bool spaces = false);
+	static float GetStringWidth_Chs(wchar *s, bool spaces = false);
 #ifdef MORE_LANGUAGES
 	static float GetStringWidth_Jap(wchar* s);
 #endif
@@ -172,11 +181,19 @@ public:
 
 #ifdef MORE_LANGUAGES
 	static void ReloadFonts(uint8 set);
+	static void LoadChineseFont(void);
+	static void UnloadChineseFont(void);
 
 	// japanese stuff
 	static bool IsAnsiCharacter(wchar* s);
 	static bool IsJapanesePunctuation(wchar* str);
 	static bool IsJapanese() { return LanguageSet == FONT_LANGSET_JAPANESE; }
 	static bool IsJapaneseFont() { return IsJapanese() && (Details.style == FONT_JAPANESE || Details.style == FONT_PAGER);  }
+
+	static bool IsChinese() { return LanguageSet == FONT_LANGSET_CHINESE; }
+	static bool IsChineseFont() { return IsChinese() && ChineseFontLoaded; }
+#else
+	static bool IsChinese() { return false; }
+	static bool IsChineseFont() { return false; }
 #endif
 };

@@ -12,7 +12,7 @@ int32 CSprite2d::mCurrentBank;
 RwTexture *CSprite2d::mpBankTextures[10];
 int32 CSprite2d::mCurrentSprite[10];
 int32 CSprite2d::mBankStart[10];
-RwIm2DVertex CSprite2d::maBankVertices[500];
+RwIm2DVertex CSprite2d::maBankVertices[900];
 
 void
 CSprite2d::SetRecipNearClip(void)
@@ -42,6 +42,7 @@ CSprite2d::GetBank(int32 n, RwTexture *tex)
 #endif
 	mCurrentSprite[mCurrentBank] = 0;
 	mBankStart[mCurrentBank+1] = mBankStart[mCurrentBank] + n;
+	assert(6 * mBankStart[mCurrentBank+1] <= ARRAY_SIZE(maBankVertices));
 	return mCurrentBank++;
 }
 

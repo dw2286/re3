@@ -33,6 +33,7 @@
 #include "Weather.h"
 #include "Zones.h"
 #include "Wanted.h"
+#include "GenericGameStorage.h"
 
 int8 CRunningScript::ProcessCommands500To599(int32 command)
 {
@@ -2298,6 +2299,9 @@ int8 CRunningScript::ProcessCommands700To799(int32 command)
 		strncpy(CStats::LastMissionPassedName, name, KEY_LENGTH_IN_SCRIPT);
 		++CStats::MissionsPassed;
 		CStats::CheckPointReachedSuccessfully();
+#ifdef MISSION_REPLAY
+		AutoSaveAfterMission();
+#endif
 		return 0;
 	}
 	case COMMAND_SET_CHAR_RUNNING:

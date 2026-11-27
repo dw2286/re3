@@ -2,6 +2,8 @@
 
 **Languages:** [English] | [中文 (Chinese)](docs/README.zh_CN.md)
 
+[Apple Silicon 构建与简体中文资源](docs/build-macos-arm64.zh_CN.md)
+
 ## Intro
 
 In this repository you'll find the fully reversed source code for GTA III ([master](https://github.com/GTAmodding/re3/tree/master/) branch) and GTA VC ([miami](https://github.com/GTAmodding/re3/tree/miami/) branch).

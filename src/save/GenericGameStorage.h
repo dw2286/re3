@@ -3,7 +3,7 @@
 #include "Game.h"
 #include "PCSave.h"
 
-#define SLOT_COUNT (8)
+#define SLOT_COUNT (9)
 
 bool GenericSave(int file);
 bool GenericLoad();
@@ -36,7 +36,7 @@ extern wchar SlotFileName[SLOT_COUNT][260];
 extern wchar SlotSaveDate[SLOT_COUNT][70];
 extern int CheckSum;
 extern enum eLevelName m_LevelToLoad;
-extern int Slots[SLOT_COUNT+1];
+extern int Slots[SLOT_COUNT];
 
 extern bool b_FoundRecentSavedGameWantToLoad;
 extern bool JustLoadedDontFadeInYet;
@@ -50,8 +50,12 @@ const char TopLineEmptyFile[] = "THIS FILE IS NOT VALID YET";
 
 #ifdef MISSION_REPLAY
 extern int8 IsQuickSave; // originally int
+extern const int AUTO_SAVE_SLOT;
+extern bool bNeedDelayedAutoSave;
 
 bool SaveGameForPause(int);
+bool AutoSaveAfterMission();
+bool TryPerformDelayedAutoSave();
 
 enum {
 	SAVE_TYPE_NORMAL,

@@ -802,12 +802,12 @@ CMenuManager::CentreMousePointer()
 		Point.y = SCREEN_HEIGHT / 2;
 		ClientToScreen(PSGLOBAL(window), &Point);
 		SetCursorPos(Point.x, Point.y);
-#elif defined RW_GL3
-		glfwSetCursorPos(PSGLOBAL(window), SCREEN_WIDTH / 2, SCREEN_HEIGHT / 2);
-#endif
-
 		PSGLOBAL(lastMousePos.x) = SCREEN_WIDTH / 2;
 		PSGLOBAL(lastMousePos.y) = SCREEN_HEIGHT / 2;
+#elif defined RW_GL3
+		RwV2d position = { SCREEN_WIDTH / 2, SCREEN_HEIGHT / 2 };
+		RsMouseSetPos(&position);
+#endif
 	}
 }
 
@@ -932,6 +932,10 @@ CMenuManager::CheckSliderMovement(int value)
 #else
 		TheCamera.m_fMouseAccelVertical = TheCamera.m_fMouseAccelHorzntl;
 #endif
+		break;
+	case MENUACTION_1STPERSONSENS:
+		TheCamera.m_f1stPersonMouseSensMult += value * 1.0f / MENUSLIDER_LOGICAL_BARS;
+		TheCamera.m_f1stPersonMouseSensMult = Clamp(TheCamera.m_f1stPersonMouseSensMult, 0.0f, 1.0f);
 		break;
 #ifdef CUSTOM_FRONTEND_OPTIONS
 	case MENUACTION_CFO_SLIDER:
@@ -1130,7 +1134,7 @@ CMenuManager::Draw()
 				str = TheText.Get(aScreens[m_nCurrScreen].m_aEntries[0].m_EntryName);
 			break;
 		case MENUPAGE_SAVE_OVERWRITE_CONFIRM:
-			if (Slots[m_nCurrSaveSlot + 1] == SLOT_EMPTY)
+			if (Slots[m_nCurrSaveSlot] == SLOT_EMPTY)
 				str = TheText.Get("FESZ_QZ");
 			else
 				str = TheText.Get(aScreens[m_nCurrScreen].m_aEntries[0].m_EntryName);
@@ -1356,16 +1360,23 @@ CMenuManager::Draw()
 			wchar *rightText = nil;
 			wchar *leftText;
 
-			if (aScreens[m_nCurrScreen].m_aEntries[i].m_SaveSlot >= SAVESLOT_1 && aScreens[m_nCurrScreen].m_aEntries[i].m_SaveSlot <= SAVESLOT_8) {
+			if (aScreens[m_nCurrScreen].m_aEntries[i].m_SaveSlot >= SAVESLOT_1 && aScreens[m_nCurrScreen].m_aEntries[i].m_SaveSlot <= SAVESLOT_9) {
 				CFont::SetRightJustifyOff();
-				leftText = GetNameOfSavedGame(i - 1);
+				int slotIndex = aScreens[m_nCurrScreen].m_aEntries[i].m_SaveSlot - SAVESLOT_1;
+				leftText = nil;
 
-				if (Slots[i] != SLOT_EMPTY)
-					rightText = GetSavedGameDateAndTime(i - 1);
+				if (Slots[slotIndex] == SLOT_OK) {
+					leftText = GetNameOfSavedGame(slotIndex);
+					rightText = GetSavedGameDateAndTime(slotIndex);
+				}
 
-				if (leftText[0] == '\0') {
-					sprintf(gString, "FEM_SL%d", i);
-					leftText = TheText.Get(gString);
+				if (!leftText || leftText[0] == '\0') {
+					if (aScreens[m_nCurrScreen].m_aEntries[i].m_SaveSlot == SAVESLOT_9)
+						leftText = TheText.Get("FEM_AS");
+					else {
+						sprintf(gString, "FEM_SL%d", slotIndex + 1);
+						leftText = TheText.Get(gString);
+					}
 				}
 			} else {
 				leftText = TheText.Get(aScreens[m_nCurrScreen].m_aEntries[i].m_EntryName);
@@ -1817,6 +1828,9 @@ CMenuManager::Draw()
 					break;
 				case MENUACTION_MOUSESENS:
 					ProcessSlider(TheCamera.m_fMouseAccelHorzntl * 200.0f, HOVEROPTION_INCREASE_MOUSESENS, HOVEROPTION_DECREASE_MOUSESENS, MENU_X_LEFT_ALIGNED(200.0f), SCREEN_WIDTH);
+					break;
+				case MENUACTION_1STPERSONSENS:
+					ProcessSlider(TheCamera.m_f1stPersonMouseSensMult, HOVEROPTION_INCREASE_1STPERSONSENS, HOVEROPTION_DECREASE_1STPERSONSENS, MENU_X_LEFT_ALIGNED(200.0f), SCREEN_WIDTH);
 					break;
 #ifdef CUSTOM_FRONTEND_OPTIONS
 				case MENUACTION_CFO_SLIDER:
@@ -3539,6 +3553,7 @@ CMenuManager::InitialiseChangedLanguageSettings()
 #ifdef MORE_LANGUAGES
 		CGame::russianGame = false;
 		CGame::japaneseGame = false;
+		CGame::chineseGame = false;
 		switch (m_PrefsLanguage) {
 		case LANGUAGE_POLISH:
 			CFont::ReloadFonts(FONT_LANGSET_POLISH);
@@ -3548,6 +3563,9 @@ CMenuManager::InitialiseChangedLanguageSettings()
 			break;
 		case LANGUAGE_JAPANESE:
 			CFont::ReloadFonts(FONT_LANGSET_JAPANESE);
+			break;
+		case LANGUAGE_CHINESE:
+			CFont::ReloadFonts(FONT_LANGSET_CHINESE);
 			break;
 		default:
 			CFont::ReloadFonts(FONT_LANGSET_EFIGS);
@@ -3568,6 +3586,9 @@ CMenuManager::InitialiseChangedLanguageSettings()
 			break;
 		case LANGUAGE_JAPANESE:
 			CGame::japaneseGame = true;
+			break;
+		case LANGUAGE_CHINESE:
+			CGame::chineseGame = true;
 			break;
 #endif
 		default:
@@ -4593,6 +4614,16 @@ CMenuManager::ProcessButtonPresses(void)
 #endif
 				SaveSettings();
 				break;
+			case HOVEROPTION_INCREASE_1STPERSONSENS:
+				TheCamera.m_f1stPersonMouseSensMult += 1.0f / MENUSLIDER_LOGICAL_BARS;
+				TheCamera.m_f1stPersonMouseSensMult = Clamp(TheCamera.m_f1stPersonMouseSensMult, 0.0f, 1.0f);
+				SaveSettings();
+				break;
+			case HOVEROPTION_DECREASE_1STPERSONSENS:
+				TheCamera.m_f1stPersonMouseSensMult -= 1.0f / MENUSLIDER_LOGICAL_BARS;
+				TheCamera.m_f1stPersonMouseSensMult = Clamp(TheCamera.m_f1stPersonMouseSensMult, 0.0f, 1.0f);
+				SaveSettings();
+				break;
 			}
 #else
 			switch (m_nHoverOption) {
@@ -4601,6 +4632,7 @@ CMenuManager::ProcessButtonPresses(void)
 				case HOVEROPTION_INCREASE_MUSICVOLUME:
 				case HOVEROPTION_INCREASE_SFXVOLUME:
 				case HOVEROPTION_INCREASE_MOUSESENS:
+				case HOVEROPTION_INCREASE_1STPERSONSENS:
 #ifdef CUSTOM_FRONTEND_OPTIONS
 				case HOVEROPTION_INCREASE_CFO_SLIDER:
 #endif
@@ -4611,6 +4643,7 @@ CMenuManager::ProcessButtonPresses(void)
 				case HOVEROPTION_DECREASE_MUSICVOLUME:
 				case HOVEROPTION_DECREASE_SFXVOLUME:
 				case HOVEROPTION_DECREASE_MOUSESENS:
+				case HOVEROPTION_DECREASE_1STPERSONSENS:
 #ifdef CUSTOM_FRONTEND_OPTIONS
 				case HOVEROPTION_DECREASE_CFO_SLIDER:
 #endif
@@ -4652,7 +4685,7 @@ CMenuManager::ProcessButtonPresses(void)
 				DMAudio.PlayFrontEndSound(SOUND_FRONTEND_MENU_SETTING_CHANGE, 0);
 			else if (option == MENUACTION_SFXVOLUME)
 				DMAudio.PlayFrontEndSound(SOUND_FRONTEND_AUDIO_TEST, 0);
-			else if (option == MENUACTION_MOUSESENS)
+			else if (option == MENUACTION_MOUSESENS || option == MENUACTION_1STPERSONSENS)
 				DMAudio.PlayFrontEndSound(SOUND_FRONTEND_MENU_SETTING_CHANGE, 0);
 
 		}
@@ -4784,7 +4817,7 @@ CMenuManager::ProcessButtonPresses(void)
 				strcmp(aScreens[m_nCurrScreen].m_aEntries[m_nCurrOption].m_EntryName, "FESZ_CA") != 0) {
 
 				if (m_nCurrScreen == MENUPAGE_CHOOSE_DELETE_SLOT) {
-					if (Slots[aScreens[m_nCurrScreen].m_aEntries[m_nCurrOption].m_SaveSlot - 1] == SLOT_EMPTY)
+					if (Slots[aScreens[m_nCurrScreen].m_aEntries[m_nCurrOption].m_SaveSlot - SAVESLOT_1] == SLOT_EMPTY)
 						DMAudio.PlayFrontEndSound(SOUND_FRONTEND_FAIL, 0);
 					else
 						DMAudio.PlayFrontEndSound(SOUND_FRONTEND_MENU_SETTING_CHANGE, 0);
@@ -4801,7 +4834,7 @@ CMenuManager::ProcessButtonPresses(void)
 #endif
 			}
 		} else if (option == MENUACTION_CHECKSAVE) {
-			if (Slots[aScreens[m_nCurrScreen].m_aEntries[m_nCurrOption].m_SaveSlot - 1] == SLOT_EMPTY) {
+			if (Slots[aScreens[m_nCurrScreen].m_aEntries[m_nCurrOption].m_SaveSlot - SAVESLOT_1] == SLOT_EMPTY) {
 				DMAudio.PlayFrontEndSound(SOUND_FRONTEND_FAIL, 0);
 			} else {
 				if (m_nCurrScreen != MENUPAGE_NEW_GAME_RELOAD) {
@@ -4927,16 +4960,16 @@ CMenuManager::ProcessButtonPresses(void)
 					int saveSlot = aScreens[m_nCurrScreen].m_aEntries[m_nCurrOption].m_SaveSlot;
 
 					// This should be unused.
-					if (saveSlot >= 2 && saveSlot <= 9) {
+					if (saveSlot >= 2 && saveSlot <= SAVESLOT_9) {
 						m_nCurrSaveSlot = saveSlot - 2;
 						switch (m_nCurrScreen) {
 						case MENUPAGE_CHOOSE_LOAD_SLOT:
-							if (Slots[m_nCurrSaveSlot + 1] != SLOT_EMPTY)
+							if (Slots[m_nCurrSaveSlot] != SLOT_EMPTY)
 								changeMenu = false;
 
 							break;
 						case MENUPAGE_CHOOSE_DELETE_SLOT:
-							if (Slots[m_nCurrSaveSlot + 1] == SLOT_EMPTY)
+							if (Slots[m_nCurrSaveSlot] == SLOT_EMPTY)
 								changeMenu = false;
 
 							break;
@@ -4962,9 +4995,9 @@ CMenuManager::ProcessButtonPresses(void)
 				{
 					int saveSlot = aScreens[m_nCurrScreen].m_aEntries[m_nCurrOption].m_SaveSlot;
 
-					if (saveSlot >= 2 && saveSlot <= 9) {
+					if (saveSlot >= 2 && saveSlot <= SAVESLOT_9) {
 						m_nCurrSaveSlot = saveSlot - 2;
-						if (Slots[m_nCurrSaveSlot + 1] != SLOT_EMPTY && Slots[m_nCurrSaveSlot + 1] != SLOT_CORRUPTED) {
+						if (Slots[m_nCurrSaveSlot] != SLOT_EMPTY && Slots[m_nCurrSaveSlot] != SLOT_CORRUPTED) {
 							ChangeScreen(aScreens[m_nCurrScreen].m_aEntries[m_nCurrOption].m_TargetMenu, 0, true, true);
 						}
 					}

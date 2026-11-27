@@ -403,6 +403,7 @@ CameraSize(RwCamera * camera, RwRect * rect,
 
 		if (!rect)
 		{
+#ifndef RW_GL3
 			if (videoMode.flags & rwVIDEOMODEEXCLUSIVE)
 			{
 				/* For full screen applications, resizing the camera just doesn't
@@ -415,13 +416,10 @@ CameraSize(RwCamera * camera, RwRect * rect,
 				rect = &r;
 			}
 			else
+#endif
 			{
-				/*
-				rect not specified - reuse current values
-				*/
-				r.w = RwRasterGetWidth(RwCameraGetRaster(camera));
-				r.h = RwRasterGetHeight(RwCameraGetRaster(camera));
-				r.x = r.y = 0;
+				// GLFW resize events already supply the framebuffer size in pixels.
+				r = origSize;
 				rect = &r;
 			}
 		}
@@ -499,7 +497,9 @@ CameraSize(RwCamera * camera, RwRect * rect,
 			raster->width = zRaster->width = rect->w;
 			raster->height = zRaster->height = rect->h;
 #endif
-#ifdef FIX_BUGS
+#if defined(EXTENDED_COLOURFILTER)
+			CMBlur::MotionBlurClose();
+#elif defined(FIX_BUGS)
 			if(CMBlur::BlurOn){
 				CMBlur::MotionBlurClose();
 				CMBlur::MotionBlurOpen(camera);

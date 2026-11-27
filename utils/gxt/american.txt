@@ -8103,6 +8103,27 @@ PED DENSITY
 [FEM_CAR]
 CAR DENSITY
 
+[AUTOSAV]
+Game has been auto-saved
+
+[FEC_FPS]
+1st Person Sensitivity
+
+[FEL_CHS]
+Simplified Chinese
+
+[FEM_AS]
+Auto Save Slot
+
+[FEM_SL0]
+Slot 1 Empty
+
+[FLIM_OF]
+Turn off framerate limiter
+
+[FLIM_ON]
+Turn on framerate limiter
+
 { end of file }
 
 [DUMMY]

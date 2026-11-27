@@ -82,6 +82,7 @@ CCamera::CCamera(void)
 	m_fMouseAccelHorzntl = 0.0025f;
 	m_fMouseAccelVertical = 0.003f;
 #endif
+	m_f1stPersonMouseSensMult = 0.6f;
 	Init();
 }
 
@@ -243,6 +244,7 @@ CCamera::Init(void)
 	m_fMouseAccelHorzntl = 0.0025f;
 	m_fMouseAccelVertical = 0.003f;
 #endif
+	m_f1stPersonMouseSensMult = 0.6f;
 	m_f3rdPersonCHairMultX = 0.53f;
 	m_f3rdPersonCHairMultY = 0.4f;
 }

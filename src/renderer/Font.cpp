@@ -3,6 +3,8 @@
 #include "Sprite2d.h"
 #include "TxdStore.h"
 #include "Font.h"
+#include "rtpng.h"
+#include <cstdio>
 #ifdef BUTTON_ICONS
 #include "FileMgr.h"
 #endif
@@ -36,6 +38,9 @@ UnicodeStrlen(const wchar *str)
 CFontDetails CFont::Details;
 bool16 CFont::NewLine;
 CSprite2d CFont::Sprite[MAX_FONTS];
+CSprite2d CFont::ChineseSpriteNormal;
+CSprite2d CFont::ChineseSpriteSlant;
+bool CFont::ChineseFontLoaded = false;
 
 #ifdef MORE_LANGUAGES
 uint8 CFont::LanguageSet = FONT_LANGSET_EFIGS;
@@ -285,6 +290,195 @@ int CFont::PS2Symbol = BUTTON_NONE;
 int CFont::ButtonsSlot = -1;
 #endif // BUTTON_ICONS
 
+#ifdef MORE_LANGUAGES
+struct ChineseGlyphPos {
+	uint8 row;
+	uint8 col;
+};
+
+static ChineseGlyphPos ChineseGlyphs[0x10000];
+
+static bool
+ReadChineseTable(void)
+{
+	memset(ChineseGlyphs, 0x3F, sizeof(ChineseGlyphs));
+	FILE *file = fopen("data/Chinese.dat", "rb");
+	if(!file)
+		return false;
+	fseek(file, 0, SEEK_END);
+	bool valid = ftell(file) == sizeof(ChineseGlyphs);
+	fseek(file, 0, SEEK_SET);
+	if(valid)
+		valid = fread(ChineseGlyphs, sizeof(ChineseGlyphs), 1, file) == 1;
+	fclose(file);
+	return valid;
+}
+
+static RwTexture*
+LoadTextureFromPNG(const char *path)
+{
+	RwImage *image = RtPNGImageRead(path);
+	if(!image)
+		return nil;
+
+	int32 width, height, depth, format;
+	RwImageFindRasterFormat(image, rwRASTERTYPETEXTURE, &width, &height, &depth, &format);
+	RwRaster *raster = RwRasterCreate(width, height, depth, format);
+	RwRasterSetFromImage(raster, image);
+	RwTexture *texture = RwTextureCreate(raster);
+#ifdef FIX_BUGS
+	RwTextureSetFilterMode(texture, rwFILTERLINEAR);
+#endif
+	RwImageDestroy(image);
+	return texture;
+}
+
+void
+CFont::UnloadChineseFont(void)
+{
+	ChineseSpriteNormal.Delete();
+	ChineseSpriteSlant.Delete();
+	ChineseFontLoaded = false;
+}
+
+void
+CFont::LoadChineseFont(void)
+{
+	UnloadChineseFont();
+	if(!ReadChineseTable()) {
+		debug("Chinese.dat is missing or invalid");
+		return;
+	}
+
+	ChineseSpriteNormal.m_pTexture = LoadTextureFromPNG("models/chs_normal.png");
+	ChineseSpriteSlant.m_pTexture = LoadTextureFromPNG("models/chs_slant.png");
+	ChineseFontLoaded = ChineseSpriteNormal.m_pTexture && ChineseSpriteSlant.m_pTexture;
+	if(!ChineseFontLoaded) {
+		debug("Chinese font textures are missing or invalid");
+		UnloadChineseFont();
+	}
+}
+#endif
+
+static wchar*
+SkipFontToken(wchar *s)
+{
+	if(*s != '~')
+		return s;
+	s++;
+	while(*s && *s != '~')
+		s++;
+	if(*s == '~')
+		s++;
+	return s;
+}
+
+#ifdef MORE_LANGUAGES
+static void
+DrawChineseLine(float x, float y, wchar *s, float slant)
+{
+	wchar unused;
+	for(; *s; s++) {
+		if(*s == '~') {
+			s = CFont::ParseToken(s, &unused);
+			s--;
+#ifdef BUTTON_ICONS
+			if(CFont::PS2Symbol != BUTTON_NONE) {
+				CFont::DrawButton(x, y);
+				x += CFont::Details.scaleY * 17.0f;
+				CFont::PS2Symbol = BUTTON_NONE;
+			}
+#endif
+			continue;
+		}
+
+		float drawY = y;
+		if(slant != 0.0f)
+			drawY = (CFont::Details.slantRefX - x) * slant + CFont::Details.slantRefY;
+
+		if(*s >= 0x80) {
+			CFont::PrintChineseChar(x, drawY, *s);
+			x += 20.0f * CFont::Details.scaleX;
+		} else if(*s >= ' ') {
+			wchar c = *s - ' ';
+			CFont::PrintChar(x, drawY, c);
+			x += CFont::GetCharacterSize(c);
+		}
+	}
+}
+
+static int
+WrapChineseLines(wchar *s, float limit, wchar lines[][512], float *widths, int maxLines)
+{
+	int count = 0;
+	int n = 0;
+	float current = 0.0f;
+	lines[0][0] = '\0';
+	widths[0] = 0.0f;
+
+	while(*s && count < maxLines) {
+		if(*s == '~') {
+			wchar *end = SkipFontToken(s);
+			wchar token[32];
+			int len = Min((int)(end - s), (int)ARRAY_SIZE(token) - 1);
+			memcpy(token, s, len * sizeof(wchar));
+			token[len] = '\0';
+
+			if(token[1] == 'n' || token[1] == 'N') {
+				n = 0;
+				lines[count][n] = '\0';
+				widths[count] = current;
+				count++;
+				if(count < maxLines) {
+					lines[count][0] = '\0';
+					widths[count] = 0.0f;
+					current = 0.0f;
+				}
+				s = end;
+				continue;
+			}
+
+			if(n + len < 511) {
+				memcpy(&lines[count][n], s, len * sizeof(wchar));
+				n += len;
+				lines[count][n] = '\0';
+			}
+			s = end;
+			continue;
+		}
+
+		float charWidth = *s >= 0x80 ? 20.0f * CFont::Details.scaleX :
+			(*s >= ' ' ? CFont::GetCharacterSize(*s - ' ') : 0.0f);
+
+		if(n > 0 && current + charWidth > limit) {
+			lines[count][n] = '\0';
+			widths[count] = current;
+			count++;
+			if(count >= maxLines)
+				break;
+			n = 0;
+			current = 0.0f;
+			lines[count][0] = '\0';
+		}
+
+		if(n < 511) {
+			lines[count][n++] = *s;
+			lines[count][n] = '\0';
+		}
+		current += charWidth;
+		s++;
+	}
+
+	if(count < maxLines) {
+		if(n > 0 || count == 0) {
+			widths[count] = current;
+			count++;
+		}
+	}
+	return count;
+}
+#endif // MORE_LANGUAGES
+
 void
 CFont::Initialise(void)
 {
@@ -347,6 +541,10 @@ CFont::Initialise(void)
 	SetAlphaFade(255.0f);
 	SetDropShadowPosition(0);
 	CTxdStore::PopCurrentTxd();
+#ifdef MORE_LANGUAGES
+	if(IsChinese())
+		LoadChineseFont();
+#endif
 
 #if !defined(GAMEPAD_MENU) && defined(BUTTON_ICONS)
 	// loaded in CMenuManager with GAMEPAD_MENU defined
@@ -440,6 +638,14 @@ CFont::ReloadFonts(uint8 set)
 		CTxdStore::PopCurrentTxd();
 	}
 	LanguageSet = set;
+#ifdef MORE_LANGUAGES
+	if(Slot != -1) {
+		if(set == FONT_LANGSET_CHINESE)
+			LoadChineseFont();
+		else
+			UnloadChineseFont();
+	}
+#endif
 }
 #endif
 
@@ -458,6 +664,7 @@ CFont::Shutdown(void)
 	Sprite[1].Delete();
 	Sprite[2].Delete();
 #ifdef MORE_LANGUAGES
+	UnloadChineseFont();
 	if (IsJapanese())
 		Sprite[3].Delete();
 	CTxdStore::RemoveTxdSlot(Slot);
@@ -476,6 +683,10 @@ CFont::InitPerFrame(void)
 #ifdef MORE_LANGUAGES
 	if (IsJapanese())
 		CSprite2d::GetBank(15, Sprite[3].m_pTexture);
+	if (IsChineseFont()) {
+		CSprite2d::GetBank(60, ChineseSpriteNormal.m_pTexture);
+		CSprite2d::GetBank(30, ChineseSpriteSlant.m_pTexture);
+	}
 #endif
 	SetDropShadowPosition(0);
 	NewLine = false;
@@ -503,6 +714,146 @@ CFont::DrawButton(float x, float y)
 		RwRenderStateSet(rwRENDERSTATEVERTEXALPHAENABLE, (void *)TRUE);
 		ButtonSprite[PS2Symbol].Draw(rect, CRGBA(255, 255, 255, Details.color.a));
 		RwRenderStateSet(rwRENDERSTATEVERTEXALPHAENABLE, (void *)vertexAlphaState);
+	}
+}
+#endif
+
+#ifdef MORE_LANGUAGES
+void
+CFont::PrintChineseChar(float x, float y, wchar c)
+{
+	if(!IsChineseFont())
+		return;
+	if(x <= 0.0f || x > SCREEN_WIDTH || y <= 0.0f || y > SCREEN_HEIGHT)
+		return;
+
+	ChineseGlyphPos pos = ChineseGlyphs[c];
+	if(pos.row == 63 && pos.col == 63)
+		return;
+
+	const float invGrid = 1.0f / 64.0f;
+	const float ufix = 0.001f;
+	const float vfix = 0.001f;
+	float u0 = pos.col * invGrid;
+	float v0 = pos.row * invGrid;
+	float u1 = (pos.col + 1) * invGrid - ufix;
+	float v1 = (pos.row + 1) * invGrid - vfix;
+	int bank = Details.bank + (Details.slant != 0.0f ? 4 : 3);
+
+	if(Details.dropShadowPosition != 0) {
+		CRect shadow(x + SCREEN_SCALE_X(Details.dropShadowPosition),
+			y + SCREEN_SCALE_Y(Details.dropShadowPosition),
+			x + SCREEN_SCALE_X(Details.dropShadowPosition) + 20.0f * Details.scaleX,
+			y + SCREEN_SCALE_Y(Details.dropShadowPosition) + 20.0f * Details.scaleY);
+		CSprite2d::AddSpriteToBank(bank, shadow, Details.dropColor, u0, v0, u1, v0, u0, v1, u1, v1);
+	}
+
+	CRect rect(x, y, x + 20.0f * Details.scaleX, y + 20.0f * Details.scaleY);
+	CSprite2d::AddSpriteToBank(bank, rect, Details.color, u0, v0, u1, v0, u0, v1, u1, v1);
+}
+
+float
+CFont::GetStringWidth_Chs(wchar *s, bool spaces)
+{
+	float width = 0.0f;
+	while(*s) {
+		if(*s == '~') {
+			wchar *end = SkipFontToken(s);
+			wchar c = s[1];
+#ifdef BUTTON_ICONS
+			if(c == 'X' || c == 'O' || c == 'Q' || c == 'T' || c == 'K' ||
+			   c == 'M' || c == 'A' || c == 'J' || c == 'V' || c == 'C')
+				width += 17.0f * Details.scaleY;
+#endif
+			s = end;
+			continue;
+		}
+		if(*s == ' ' && !spaces)
+			break;
+		if(*s >= 0x80)
+			width += 20.0f * Details.scaleX;
+		else if(*s >= ' ')
+			width += GetCharacterSize(*s - ' ');
+		s++;
+	}
+	return width;
+}
+
+int
+CFont::GetNumberLines_Chs(float xstart, float ystart, wchar *s)
+{
+	wchar lines[32][512];
+	float widths[32];
+	float limit = Details.centre ? Details.centreSize :
+		Details.rightJustify ? xstart - Details.rightJustifyWrap :
+		Details.wrapX - xstart;
+	if(limit <= 0.0f)
+		limit = Details.wrapX;
+	return WrapChineseLines(s, limit, lines, widths, 32);
+}
+
+void
+CFont::GetTextRect_Chs(CRect *rect, float xstart, float ystart, wchar *s)
+{
+	wchar lines[32][512];
+	float widths[32];
+	float limit = Details.centre ? Details.centreSize :
+		Details.rightJustify ? xstart - Details.rightJustifyWrap :
+		Details.wrapX - xstart;
+	if(limit <= 0.0f)
+		limit = Details.wrapX;
+
+	int count = WrapChineseLines(s, limit, lines, widths, 32);
+	float maxWidth = 0.0f;
+	for(int i = 0; i < count; i++)
+		if(widths[i] > maxWidth)
+			maxWidth = widths[i];
+
+	float lineHeight = 23.0f * Details.scaleY;
+	rect->top = ystart - 2.0f * Details.scaleY;
+	rect->bottom = ystart + count * lineHeight + 2.0f * Details.scaleY;
+	if(Details.centre) {
+		rect->left = xstart - maxWidth * 0.5f - 4.0f;
+		rect->right = xstart + maxWidth * 0.5f + 4.0f;
+	} else if(Details.rightJustify) {
+		rect->left = xstart - maxWidth - 4.0f;
+		rect->right = xstart + 4.0f;
+	} else {
+		rect->left = xstart - 4.0f;
+		rect->right = Details.wrapX;
+	}
+}
+
+void
+CFont::PrintString_Chs(float xstart, float ystart, wchar *s)
+{
+	if(*s == '*')
+		return;
+
+	if(Details.background) {
+		CRect rect;
+		GetTextRect_Chs(&rect, xstart, ystart, s);
+		CSprite2d::DrawRect(rect, Details.backgroundColor);
+	}
+
+	wchar lines[32][512];
+	float widths[32];
+	float limit = Details.centre ? Details.centreSize :
+		Details.rightJustify ? xstart - Details.rightJustifyWrap :
+		Details.wrapX - xstart;
+	if(limit <= 0.0f)
+		limit = Details.wrapX;
+
+	int count = WrapChineseLines(s, limit, lines, widths, 32);
+	float y = ystart;
+	for(int i = 0; i < count; i++) {
+		float x = xstart;
+		if(Details.centre)
+			x -= widths[i] * 0.5f;
+		else if(Details.rightJustify)
+			x -= widths[i];
+		DrawChineseLine(x, y, lines[i], Details.slant);
+		y += 23.0f * Details.scaleY;
 	}
 }
 #endif
@@ -648,6 +999,12 @@ bool CFont::IsAnsiCharacter(wchar *s)
 void
 CFont::PrintString(float xstart, float ystart, wchar *s)
 {
+#ifdef MORE_LANGUAGES
+	if (IsChinese()) {
+		PrintString_Chs(xstart, ystart, s);
+		return;
+	}
+#endif
 	CRect rect;
 	int numSpaces;
 	float lineLength;
@@ -795,6 +1152,9 @@ CFont::GetNumberLines(float xstart, float ystart, wchar *s)
 	n = 0;
 
 #ifdef MORE_LANGUAGES
+	if (IsChinese())
+		return GetNumberLines_Chs(xstart, ystart, s);
+
 	bool bSomeJapBool = false;
 
 	if (IsJapanese()) {
@@ -899,6 +1259,11 @@ CFont::GetTextRect(CRect *rect, float xstart, float ystart, wchar *s)
 	numLines = 0;
 
 #ifdef MORE_LANGUAGES
+	if (IsChinese()) {
+		GetTextRect_Chs(rect, xstart, ystart, s);
+		return;
+	}
+
 	if (IsJapanese()) {
 		numLines = GetNumberLines(xstart, ystart, s);
 	}else{
@@ -1076,6 +1441,12 @@ void
 CFont::PrintStringFromBottom(float x, float y, wchar *str)
 {
 #ifdef MORE_LANGUAGES
+	if (IsChineseFont()) {
+		y -= (20.0f * Details.scaleY + 3.0f * Details.scaleY) * GetNumberLines_Chs(x, y, str);
+		PrintString_Chs(x, y, str);
+		return;
+	}
+
 	if (IsJapaneseFont())
 		y -= (32.0f * CFont::Details.scaleY / 2.75f + 2.0f * CFont::Details.scaleY) * GetNumberLines(x, y, str);
 	else
@@ -1138,10 +1509,8 @@ CFont::GetCharacterWidth(wchar c)
 		}
 	}
 
-	else if (Details.proportional)
-		return Size[LanguageSet][Details.style][c];
-	else
-		return Size[LanguageSet][Details.style][192];
+	const int latinSet = IsChinese() ? FONT_LANGSET_EFIGS : LanguageSet;
+	return Size[latinSet][Details.style][Details.proportional ? c : 192];
 #else
 	if (Details.proportional)
 		return Size[Details.style][c];
@@ -1154,6 +1523,8 @@ float
 CFont::GetCharacterSize(wchar c)
 {
 #ifdef MORE_LANGUAGES
+	if (IsChinese() && c >= 0x80)
+		return 20.0f * Details.scaleX;
 
 	if (IsJapanese())
 	{
@@ -1183,10 +1554,7 @@ CFont::GetCharacterSize(wchar c)
 			return Size[0][Details.style][c] * Details.scaleX;
 		}
 	}
-	else if(Details.proportional)
-		return Size[LanguageSet][Details.style][c] * Details.scaleX;
-	else
-		return Size[LanguageSet][Details.style][192] * Details.scaleX;
+	return GetCharacterWidth(c) * Details.scaleX;
 #else
 	if (Details.proportional)
 		return Size[Details.style][c] * Details.scaleX;
@@ -1202,6 +1570,9 @@ CFont::GetStringWidth(wchar *s, bool spaces)
 
 	w = 0.0f;
 #ifdef MORE_LANGUAGES
+	if (IsChinese())
+		return GetStringWidth_Chs(s, spaces);
+
 	if (IsJapanese())
 	{
 		do
@@ -1450,6 +1821,10 @@ CFont::DrawFonts(void)
 #ifdef MORE_LANGUAGES
 	if (IsJapanese())
 		CSprite2d::DrawBank(Details.bank+3);
+	if (IsChineseFont()) {
+		CSprite2d::DrawBank(Details.bank+3);
+		CSprite2d::DrawBank(Details.bank+4);
+	}
 #endif
 }
 

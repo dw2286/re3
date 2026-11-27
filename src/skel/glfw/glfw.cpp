@@ -272,13 +272,18 @@ psTimer(void)
 void
 psMouseSetPos(RwV2d *pos)
 {
-	glfwSetCursorPos(PSGLOBAL(window), pos->x, pos->y);
-	
-	PSGLOBAL(lastMousePos.x) = (RwInt32)pos->x;
+	GLFWwindow *window = PSGLOBAL(window);
+	int width, height;
+	glfwGetWindowSize(window, &width, &height);
+	if (RsGlobal.maximumWidth <= 0 || RsGlobal.maximumHeight <= 0)
+		return;
 
-	PSGLOBAL(lastMousePos.y) = (RwInt32)pos->y;
-
-	return;
+	glfwSetCursorPos(window, double(pos->x) * width / RsGlobal.maximumWidth,
+		double(pos->y) * height / RsGlobal.maximumHeight);
+	double x, y;
+	glfwGetCursorPos(window, &x, &y);
+	PSGLOBAL(lastMousePos.x) = x;
+	PSGLOBAL(lastMousePos.y) = y;
 }
 
 /*
@@ -854,8 +859,12 @@ psSelectDevice()
 		}
 
 		if(bestFsMode < 0){
-			printf("WARNING: Cannot find desired video mode, selecting device cancelled\n");
-			return FALSE;
+			if (bestWndMode >= 0)
+				bestFsMode = bestWndMode;
+			else {
+				printf("WARNING: Cannot find desired video mode, selecting device cancelled\n");
+				return FALSE;
+			}
 		}
 		GcurSelVM = bestFsMode;
 
@@ -1043,6 +1052,25 @@ void psPostRWinit(void)
 	if(!(vm.flags & rwVIDEOMODEEXCLUSIVE))
 		glfwSetWindowSize(PSGLOBAL(window), RsGlobal.maximumWidth, RsGlobal.maximumHeight);
 
+#ifndef _WIN32
+	if (!FrontEndMenuManager.m_nPrefsWindowed) {
+		GLFWmonitor *monitor = glfwGetPrimaryMonitor();
+		const GLFWvidmode *mode = monitor ? glfwGetVideoMode(monitor) : nil;
+		if (mode) {
+			glfwSetWindowMonitor(PSGLOBAL(window), monitor, 0, 0, mode->width, mode->height, mode->refreshRate);
+			PSGLOBAL(fullScreen) = TRUE;
+		}
+	}
+#endif
+
+	// Post-processing copies framebuffer pixels, which can differ from window coordinates.
+	int width, height;
+	glfwGetFramebufferSize(PSGLOBAL(window), &width, &height);
+	if (width > 0 && height > 0) {
+		RsGlobal.maximumWidth = width;
+		RsGlobal.maximumHeight = height;
+	}
+
 	// Make sure all keys are released
 	CPad::GetPad(0)->Clear(true);
 	CPad::GetPad(1)->Clear(true);
@@ -1065,9 +1093,10 @@ RwBool _psSetVideoMode(RwInt32 subSystem, RwInt32 videoMode)
 	if ( RsEventHandler(rsRWINITIALIZE, &openParams) == rsEVENTERROR )
 		return FALSE;
 
+	psPostRWinit();
 	RwInitialised = TRUE;
 	useDefault = FALSE;
-	
+
 	RwRect r;
 	
 	r.x = 0;
@@ -1076,9 +1105,6 @@ RwBool _psSetVideoMode(RwInt32 subSystem, RwInt32 videoMode)
 	r.h = RsGlobal.maximumHeight;
 
 	RsEventHandler(rsCAMERASIZE, &r);
-	
-	psPostRWinit();
-	
 	return TRUE;
 }
  
@@ -1811,9 +1837,11 @@ cursorCB(GLFWwindow* window, double xpos, double ypos) {
 		return;
 	
 	int winw, winh;
-	glfwGetWindowSize(PSGLOBAL(window), &winw, &winh);
-	FrontEndMenuManager.m_nMouseTempPosX = xpos * (RsGlobal.maximumWidth / winw);
-	FrontEndMenuManager.m_nMouseTempPosY = ypos * (RsGlobal.maximumHeight / winh);
+	glfwGetWindowSize(window, &winw, &winh);
+	if (winw <= 0 || winh <= 0)
+		return;
+	FrontEndMenuManager.m_nMouseTempPosX = xpos * RsGlobal.maximumWidth / winw;
+	FrontEndMenuManager.m_nMouseTempPosY = ypos * RsGlobal.maximumHeight / winh;
 }
 
 void

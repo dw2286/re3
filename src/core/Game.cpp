@@ -14,6 +14,7 @@
 #include "Clouds.h"
 #include "Collision.h"
 #include "Console.h"
+#include "ControllerConfig.h"
 #include "Coronas.h"
 #include "Cranes.h"
 #include "Credits.h"
@@ -102,6 +103,7 @@ char CGame::aDatFile[32];
 #ifdef MORE_LANGUAGES
 bool CGame::russianGame = false;
 bool CGame::japaneseGame = false;
+bool CGame::chineseGame = false;
 #endif
 
 int gameTxdSlot;
@@ -1012,6 +1014,14 @@ void CGame::InitialiseWhenRestarting(void)
 void CGame::Process(void) 
 {
 	CPad::UpdatePads();
+#ifdef GTA_PC
+	if (!FrontEndMenuManager.m_bMenuActive && !CTimer::GetIsCodePaused() && !CCutsceneMgr::IsCutsceneProcessing()) {
+		if (ControlsManager.GetIsKeyboardKeyJustDown(rsF10)) {
+			FrontEndMenuManager.m_PrefsFrameLimiter = !FrontEndMenuManager.m_PrefsFrameLimiter;
+			CHud::SetHelpMessage(TheText.Get(FrontEndMenuManager.m_PrefsFrameLimiter ? "FLIM_ON" : "FLIM_OF"), true);
+		}
+	}
+#endif
 #ifdef USE_CUSTOM_ALLOCATOR
 	ProcessTidyUpMemory();
 #endif
@@ -1044,6 +1054,9 @@ void CGame::Process(void)
 		PUSH_MEMID(MEMID_SCRIPT);
 		CTheScripts::Process();
 		POP_MEMID();
+#ifdef MISSION_REPLAY
+		TryPerformDelayedAutoSave();
+#endif
 
 		CCollision::Update();
 		CTrain::UpdateTrains();
